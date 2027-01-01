@@ -19,12 +19,13 @@ create table if not exists public.events (
 alter table public.events
     add column if not exists approved boolean not null default false;
 
-create table if not exists public.moderator_profiles (
+create table if not exists public.mods (
     user_id uuid primary key references auth.users(id) on delete cascade,
-    is_moderator boolean not null default false
+    is_moderator boolean not null default false,
+    username text unique
 );
 
-alter table public.moderator_profiles enable row level security;
+alter table public.mods enable row level security;
 
 create or replace function public.is_moderator()
 returns boolean
@@ -35,7 +36,7 @@ set search_path = ''
 as $$
     select exists (
         select 1
-        from public.moderator_profiles
+        from public.mods
         where user_id = (select auth.uid())
           and is_moderator = true
     );
@@ -76,9 +77,9 @@ to authenticated
 using (public.is_moderator())
 with check (public.is_moderator());
 
-drop policy if exists "Moderators can read their profile" on public.moderator_profiles;
+drop policy if exists "Moderators can read their profile" on public.mods;
 create policy "Moderators can read their profile"
-on public.moderator_profiles
+on public.mods
 for select
 to authenticated
 using (user_id = (select auth.uid()));
