@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Event Moderation</title>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <style>
+            body {
+                max-width: 900px;
+                margin: 0 auto;
+                padding: 24px;
+                font-family: sans-serif;
+            }
+
+            form {
+                display: grid;
+                gap: 12px;
+                max-width: 420px;
+            }
+
+            input,
+            button {
+                box-sizing: border-box;
+                padding: 10px;
+            }
+
+            #moderation {
+                display: none;
+            }
+
+            .event-card {
+                border: 1px solid #ccc;
+                border-radius: 8px;
+                margin: 16px 0;
+                padding: 18px;
+            }
+
+            .event-card form {
+                max-width: none;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .event-card .actions,
+            .event-card .full-width {
+                grid-column: 1 / -1;
+            }
+
+            .message {
+                margin: 12px 0;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Event Moderation</h1>
+
+        <section id="login">
+            <p>Sign in with a moderator account.</p>
+            <form id="login-form">
+                <label for="username">Username</label>
+                <input id="username" type="username" required>
+                <label for="password">Password</label>
+                <input id="password" type="password" required>
+                <button type="submit">Sign In</button>
+            </form>
+            <p id="login-message" class="message"></p>
+        </section>
+
+        <section id="moderation">
+            <button id="sign-out" type="button">Sign Out</button>
+            <h2>Pending Events</h2>
+            <p id="moderator-message" class="message"></p>
+            <div id="pending-events"></div>
+        </section>
+
+        <script>
+            const supabaseClient = window.supabase.createClient(
+                'https://eeozsxodmbwaslvginfp.supabase.co',
+                'sb_publishable_Fb0wSR9x4NLc0YurJpbCxg_9RlzY8aQ'
+            );
+
+            const loginSection = document.getElementById('login');
+            const moderationSection = document.getElementById('moderation');
+            const pendingEvents = document.getElementById('pending-events');
+            const loginMessage = document.getElementById('login-message');
+            const moderatorMessage = document.getElementById('moderator-message');
+
+            async function isModerator() {
+                const { data, error } = await supabaseClient
+                    .from('moderator_profiles')
+                    .select('is_moderator')
+                    .eq('user_id', (await supabaseClient.auth.getUser()).data.user?.id)
+                    .single();
+
+                return !error && data?.is_moderator === true;
+            }
+
+            async function showModeration() {
+                if (!await isModerator()) {
+                    await supabaseClient.auth.signOut();
+                    loginMessage.textContent = 'This account does not have moderator access.';
+                    return;
+                }
+
+                loginSection.style.display = 'none';
+                moderationSection.style.display = 'block';
+                await loadPendingEvents();
+            }
+
+            async function loadPendingEvents() {
+                const { data, error } = await supabaseClient
+                    .from('events')
+                    .select('*')
+                    .eq('approved', false)
+                    .order('created_at', { ascending: false });
+
+                if (error) {
+                    console.error(error);
+                    moderatorMessage.textContent = 'Unable to load pending events.';
+                    return;
+                }
+
+                pendingEvents.replaceChildren();
+                if (data.length === 0) {
+                    pendingEvents.textContent = 'No pending events.';
+                    return;
+                }
+
+                data.forEach(renderEvent);
+            }
+
+            function renderEvent(event) {
+                const card = document.createElement('article');
+                card.className = 'event-card';
+
+                const details = document.createElement('div');
+                details.innerHTML = `
+                    <h3>${escapeHtml(event.name)}</h3>
+                    <p><strong>Address:</strong> ${escapeHtml(event.location)}</p>
+                    <p><strong>Website:</strong> ${escapeHtml(event.web_address)}</p>
+                    <p><strong>Type:</strong> ${escapeHtml(event.event_type)}</p>
+                    <p><strong>Date:</strong> ${escapeHtml(event.event_date)} ${escapeHtml(event.event_time)}</p>
+                    <p><strong>Description:</strong> ${escapeHtml(event.description || '')}</p>
+                `;
+                card.append(details);
+
+                const form = document.createElement('form');
+                form.innerHTML = `
+                    <label>Latitude
+                        <input name="latitude" type="number" min="-90" max="90" step="any" required>
+                    </label>
+                    <label>Longitude
+                        <input name="longitude" type="number" min="-180" max="180" step="any" required>
+                    </label>
+                    <div class="actions">
+                        <button type="submit">Approve Event</button>
+                    </div>
+                `;
+
+                form.addEventListener('submit', async (submitEvent) => {
+                    submitEvent.preventDefault();
+                    const formData = new FormData(form);
+                    const { error } = await supabaseClient
+                        .from('events')
+                        .update({
+                            latitude: Number(formData.get('latitude')),
+                            longitude: Number(formData.get('longitude')),
+                            approved: true
+                        })
+                        .eq('id', event.id);
+
+                    if (error) {
+                        console.error(error);
+                        moderatorMessage.textContent = 'Unable to approve this event.';
+                        return;
+                    }
+
+                    moderatorMessage.textContent = 'Event approved.';
+                    await loadPendingEvents();
+                });
+
+                card.append(form);
+                pendingEvents.append(card);
+            }
+
+            function escapeHtml(value) {
+                const element = document.createElement('div');
+                element.textContent = value;
+                return element.innerHTML;
+            }
+
+            document.getElementById('login-form').addEventListener('submit', async (submitEvent) => {
+                submitEvent.preventDefault();
+                loginMessage.textContent = '';
+
+                const { error } = await supabaseClient.auth.signInWithPassword({
+                    email: document.getElementById('email').value,
+                    password: document.getElementById('password').value
+                });
+
+                if (error) {
+                    loginMessage.textContent = error.message;
+                    return;
+                }
+
+                await showModeration();
+            });
+
+            document.getElementById('sign-out').addEventListener('click', async () => {
+                await supabaseClient.auth.signOut();
+                moderationSection.style.display = 'none';
+                loginSection.style.display = 'block';
+            });
+
+            supabaseClient.auth.onAuthStateChange((event, session) => {
+                if (session) {
+                    showModeration();
+                } else {
+                    moderationSection.style.display = 'none';
+                    loginSection.style.display = 'block';
+                }
+            });
+        </script>
+    </body>
+</html>

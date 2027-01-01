@@ -3,6 +3,7 @@
     <head>
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
         <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
         <style>
             body {
                 margin: 0;
@@ -72,7 +73,10 @@
         <title>Document</title>
     </head>
     <body>
-        <header>ImBoredKC</header>
+        <header>
+            ImBoredKC
+            <a href="moderator.html">Moderator review</a>
+        </header>
         <p>
             Event Filters: [Event Type] [Date/Date Range] [Time] [Family Friendliness Rating] [Price Range] [Tags] [Apply Filter]
         </p>
@@ -128,6 +132,7 @@
                         <option>Family Friendly</option>
                         <option>Teens</option>
                         <option>Adults Only</option>
+                        <option>Seniors Encouraged</option>
                     </select>
                 </div>
 
@@ -166,6 +171,11 @@
             <button type="submit">Submit Event</button>
         </form>
         <script>
+            const supabaseClient = window.supabase.createClient(
+                'https://eeozsxodmbwaslvginfp.supabase.co',
+                'sb_publishable_Fb0wSR9x4NLc0YurJpbCxg_9RlzY8aQ'
+            );
+
             // 1. Define the Southwest and Northeast corners of your area
     var southWest = L.latLng(38.9000, -94.7500);
     var northEast = L.latLng(39.2700, -94.4000);
@@ -184,6 +194,83 @@
     L.tileLayer('https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}.png?key=0CX448ecvXvaXp1oNBns', {
         attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>'
     }).addTo(map);
+
+    const eventForm = document.getElementById('event-form');
+    const eventMarkers = L.layerGroup().addTo(map);
+
+    function addEventMarker(event) {
+        if (event.latitude == null || event.longitude == null) {
+            return;
+        }
+
+        const marker = L.marker([event.latitude, event.longitude]).addTo(eventMarkers);
+        const website = event.web_address
+            ? `<br><a href="${event.web_address}" target="_blank" rel="noopener noreferrer">Event link</a>`
+            : '';
+
+        marker.bindPopup(
+            `<strong>${event.name}</strong><br>${event.location}${website}`
+        );
+    }
+
+    async function loadEvents() {
+        const { data, error } = await supabaseClient
+            .from('events')
+            .select('*')
+            .eq('approved', true)
+            .not('latitude', 'is', null)
+            .not('longitude', 'is', null)
+            .order('event_date', { ascending: true });
+
+        if (error) {
+            console.error('Unable to load events:', error);
+            alert('Events could not be loaded from Supabase.');
+            return;
+        }
+
+        eventMarkers.clearLayers();
+        data.forEach(addEventMarker);
+    }
+
+    eventForm.addEventListener('submit', async (submitEvent) => {
+        submitEvent.preventDefault();
+
+        const formData = new FormData(eventForm);
+        const selectedTags = Array.from(
+            document.getElementById('event-tags').selectedOptions,
+            (option) => option.value
+        );
+        const eventRecord = {
+            name: formData.get('eventName'),
+            web_address: formData.get('webAddress'),
+            location: formData.get('location'),
+            event_type: formData.get('eventType'),
+            event_date: formData.get('date'),
+            event_time: formData.get('time'),
+            family_rating: formData.get('familyRating'),
+            price_range: formData.get('priceRange'),
+            tags: selectedTags,
+            description: formData.get('description') || null,
+            approved: false,
+            latitude: null,
+            longitude: null
+        };
+
+        const { error } = await supabaseClient
+            .from('events')
+            .insert(eventRecord);
+
+        if (error) {
+            console.error('Unable to submit event:', error);
+            alert('Event could not be submitted. Please try again.');
+            return;
+        }
+
+        eventForm.reset();
+        alert('Event submitted successfully and awaits moderator approval.');
+    });
+
+    loadEvents();
         </script>
     </body>
     <!--source for leaflet introduction: https://www.youtube.com/watch?v=xHmS4OpcEOc-->
