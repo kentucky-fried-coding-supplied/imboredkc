@@ -249,38 +249,105 @@
                 const card = document.createElement('article');
                 card.className = 'event-card';
 
-                const details = document.createElement('div');
-                details.innerHTML = `
-                    <h3>${escapeHtml(event.name)}</h3>
-                    <p><strong>Address:</strong> ${escapeHtml(event.location)}</p>
-                    <p><strong>Website:</strong> ${escapeHtml(event.web_address)}</p>
-                    <p><strong>Type:</strong> ${escapeHtml(event.event_type)}</p>
-                    <p><strong>Date:</strong> ${escapeHtml(event.event_date)} ${escapeHtml(event.event_time)}</p>
-                    <p><strong>Description:</strong> ${escapeHtml(event.description || '')}</p>
-                `;
-                card.append(details);
-
                 const form = document.createElement('form');
                 form.innerHTML = `
+                    <label class="full-width">Event name
+                        <input name="name" type="text" value="${escapeHtml(event.name)}" required>
+                    </label>
+                    <label>Address
+                        <input name="location" type="text" value="${escapeHtml(event.location || '')}" required>
+                    </label>
+                    <label>Venue
+                        <input name="venue" type="text" value="${escapeHtml(event.venue || '')}" placeholder="Colloquial venue name">
+                    </label>
+                    <label class="full-width">
+                        <input name="no_venue" type="checkbox" ${event.venue === null ? 'checked' : ''}>
+                        This location has no venue or colloquial name
+                    </label>
+                    <label class="full-width">Website / social media
+                        <input name="web_address" type="url" value="${escapeHtml(event.web_address)}" required>
+                    </label>
+                    <label>Event type
+                        <input name="event_type" type="text" value="${escapeHtml(event.event_type || '')}" required>
+                    </label>
+                    <label>Family friendliness
+                        <input name="family_rating" type="text" value="${escapeHtml(event.family_rating || '')}" required>
+                    </label>
+                    <label>Price range
+                        <select name="price_range">
+                            <option value="">Unknown</option>
+                            <option value="Totally Free" ${event.price_range === 'Totally Free' ? 'selected' : ''}>Totally Free</option>
+                            <option value="Free Entry" ${event.price_range === 'Free Entry' ? 'selected' : ''}>Free Entry</option>
+                            <option value="$" ${event.price_range === '$' ? 'selected' : ''}>$</option>
+                            <option value="$$" ${event.price_range === '$$' ? 'selected' : ''}>$$</option>
+                            <option value="$$$" ${event.price_range === '$$$' ? 'selected' : ''}>$$$</option>
+                        </select>
+                    </label>
+                    <label>Tags
+                        <input name="tags" type="text" value="${escapeHtml((event.tags || []).join(', '))}">
+                    </label>
+                    <label>Date
+                        <input name="event_date" type="date" value="${escapeHtml(event.event_date || '')}" required>
+                    </label>
+                    <label>Time
+                        <input name="event_time" type="time" value="${escapeHtml(event.event_time || '')}" required>
+                    </label>
+                    <label class="full-width">Description
+                        <textarea name="description" rows="5">${escapeHtml(event.description || '')}</textarea>
+                    </label>
                     <label>Latitude
-                        <input name="latitude" type="number" min="-90" max="90" step="any" required>
+                        <input name="latitude" type="number" min="-90" max="90" step="any" value="${escapeHtml(event.latitude ?? '')}" required>
                     </label>
                     <label>Longitude
-                        <input name="longitude" type="number" min="-180" max="180" step="any" required>
+                        <input name="longitude" type="number" min="-180" max="180" step="any" value="${escapeHtml(event.longitude ?? '')}" required>
                     </label>
                     <div class="actions">
                         <button type="submit">Approve Event</button>
                     </div>
                 `;
 
+                const venueInput = form.elements.namedItem('venue');
+                const noVenueInput = form.elements.namedItem('no_venue');
+                venueInput.addEventListener('input', () => {
+                    if (venueInput.value.trim()) {
+                        noVenueInput.checked = false;
+                    }
+                });
+                noVenueInput.addEventListener('change', () => {
+                    if (noVenueInput.checked) {
+                        venueInput.value = '';
+                    }
+                });
+
                 form.addEventListener('submit', async (submitEvent) => {
                     submitEvent.preventDefault();
                     const formData = new FormData(form);
+                    const tags = formData.get('tags')
+                        .split(',')
+                        .map((tag) => tag.trim())
+                        .filter(Boolean);
+                    const venue = formData.get('no_venue')
+                        ? null
+                        : (formData.get('venue') || '').trim() || null;
+                    const latitudeValue = formData.get('latitude');
+                    const longitudeValue = formData.get('longitude');
+
                     const { error } = await supabaseClient
                         .from('events')
                         .update({
-                            latitude: Number(formData.get('latitude')),
-                            longitude: Number(formData.get('longitude')),
+                            name: formData.get('name'),
+                            location: formData.get('location') || null,
+                            venue,
+                            web_address: formData.get('web_address'),
+                            event_type: formData.get('event_type') || null,
+                            family_rating: formData.get('family_rating') || null,
+                            price_range: formData.get('price_range') || 'Unknown',
+                            tags,
+                            event_date: formData.get('event_date') || null,
+                            event_time: formData.get('event_time') || null,
+                            description: formData.get('description') || null,
+                            latitude: latitudeValue === '' ? null : Number(latitudeValue),
+                            longitude: longitudeValue === '' ? null : Number(longitudeValue),
                             approved: true
                         })
                         .eq('id', event.id);

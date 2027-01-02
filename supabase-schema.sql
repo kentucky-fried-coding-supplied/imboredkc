@@ -2,12 +2,13 @@ create table if not exists public.events (
     id uuid primary key default gen_random_uuid(),
     name text not null,
     web_address text not null,
-    location text not null,
-    event_type text not null,
-    event_date date not null,
-    event_time time not null,
-    family_rating text not null,
-    price_range text not null,
+    location text,
+    venue text,
+    event_type text,
+    event_date date,
+    event_time time,
+    family_rating text,
+    price_range text,
     tags text[] not null default '{}',
     description text,
     latitude double precision,
@@ -18,6 +19,16 @@ create table if not exists public.events (
 
 alter table public.events
     add column if not exists approved boolean not null default false;
+
+alter table public.events
+    add column if not exists venue text;
+
+alter table public.events alter column location drop not null;
+alter table public.events alter column event_type drop not null;
+alter table public.events alter column event_date drop not null;
+alter table public.events alter column event_time drop not null;
+alter table public.events alter column family_rating drop not null;
+alter table public.events alter column price_range drop not null;
 
 grant select, insert on public.events to anon, authenticated;
 grant update on public.events to authenticated;
@@ -69,17 +80,17 @@ begin
     values (
         event_payload->>'name',
         event_payload->>'web_address',
-        event_payload->>'location',
-        event_payload->>'event_type',
-        (event_payload->>'event_date')::date,
-        (event_payload->>'event_time')::time,
-        event_payload->>'family_rating',
-        event_payload->>'price_range',
+        nullif(event_payload->>'location', ''),
+        nullif(event_payload->>'event_type', ''),
+        nullif(event_payload->>'event_date', '')::date,
+        nullif(event_payload->>'event_time', '')::time,
+        nullif(event_payload->>'family_rating', ''),
+        nullif(event_payload->>'price_range', ''),
         coalesce(
             array(select jsonb_array_elements_text(event_payload->'tags')),
             '{}'::text[]
         ),
-        event_payload->>'description',
+        nullif(event_payload->>'description', ''),
         false,
         null,
         null

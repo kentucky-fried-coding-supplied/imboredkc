@@ -135,12 +135,12 @@
 
                 <div class="form-field">
                     <label for="event-location">Location</label>
-                    <input id="event-location" name="location" type="text" placeholder="Venue or address" required>
+                    <input id="event-location" name="location" type="text" placeholder="Venue or address">
                 </div>
 
                 <div class="form-field">
                     <label for="event-type">Event type</label>
-                    <select id="event-type" name="eventType" required>
+                    <select id="event-type" name="eventType">
                         <option value="">Select an event type</option>
                         <option>Arts &amp; Culture</option>
                         <option>Food &amp; Drink</option>
@@ -155,17 +155,17 @@
 
                 <div class="form-field">
                     <label for="event-date">Date</label>
-                    <input id="event-date" name="date" type="date" required>
+                    <input id="event-date" name="date" type="date">
                 </div>
 
                 <div class="form-field">
                     <label for="event-time">Time</label>
-                    <input id="event-time" name="time" type="time" required>
+                    <input id="event-time" name="time" type="time">
                 </div>
 
                 <div class="form-field">
                     <label for="family-rating">Family friendliness</label>
-                    <select id="family-rating" name="familyRating" required>
+                    <select id="family-rating" name="familyRating">
                         <option value="">Select a rating</option>
                         <option>All Ages</option>
                         <option>Family Friendly</option>
@@ -177,9 +177,11 @@
 
                 <div class="form-field">
                     <label for="price-range">Price range</label>
-                    <select id="price-range" name="priceRange" required>
+                    <select id="price-range" name="priceRange">
                         <option value="">Select a price range</option>
-                        <option>Free</option>
+                        <option>Unknown</option>
+                        <option>Totally Free</option>
+                        <option>Free Entry</option>
                         <option>$</option>
                         <option>$$</option>
                         <option>$$$</option>
@@ -364,7 +366,8 @@
 
         marker.bindTooltip(
             `<strong>${escapeHtml(event.name)}</strong>
-             <br><strong>Venue:</strong> ${escapeHtml(event.location)}
+             <br><strong>${event.venue ? 'Venue' : 'Location'}:</strong>
+             ${escapeHtml(event.venue || event.location)}
              <br><strong>Event type:</strong> ${escapeHtml(event.event_type)}
              ${dateTime ? `<br><strong>Date &amp; time:</strong> ${escapeHtml(dateTime)}` : ''}`,
             {
@@ -468,12 +471,12 @@
         const eventRecord = {
             name: formData.get('eventName'),
             web_address: formData.get('webAddress'),
-            location: formData.get('location'),
-            event_type: formData.get('eventType'),
-            event_date: formData.get('date'),
-            event_time: formData.get('time'),
-            family_rating: formData.get('familyRating'),
-            price_range: formData.get('priceRange'),
+            location: formData.get('location') || null,
+            event_type: formData.get('eventType') || null,
+            event_date: formData.get('date') || null,
+            event_time: formData.get('time') || null,
+            family_rating: formData.get('familyRating') || null,
+            price_range: formData.get('priceRange') || null,
             tags: Array.from(selectedApprovedTags.keys()),
             description: formData.get('description') || null,
             approved: false,

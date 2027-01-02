@@ -149,7 +149,10 @@
                 document.title = data.name;
                 details.innerHTML = `
                     <h1>${escapeHtml(data.name)}</h1>
-                    <p><strong>Location:</strong> ${escapeHtml(data.location)}</p>
+                    ${data.venue
+                        ? `<p><strong>Venue:</strong> ${escapeHtml(data.venue)}</p>
+                           <p><strong>Address:</strong> ${escapeHtml(data.location)}</p>`
+                        : `<p><strong>Location:</strong> ${escapeHtml(data.location)}</p>`}
                     <p><strong>Event type:</strong> ${escapeHtml(data.event_type)}</p>
                     <p><strong>Date:</strong> ${escapeHtml(formatDate(data.event_date))}</p>
                     <p><strong>Time:</strong> ${escapeHtml(formatTime(data.event_time))}</p>
