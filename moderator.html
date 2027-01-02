@@ -29,6 +29,17 @@
                 display: none;
             }
 
+            .tag-review {
+                border: 1px solid #ccc;
+                border-radius: 8px;
+                margin: 16px 0;
+                padding: 18px;
+            }
+
+            .tag-review button {
+                margin-right: 8px;
+            }
+
             .event-card {
                 border: 1px solid #ccc;
                 border-radius: 8px;
@@ -71,6 +82,10 @@
             <h2>Pending Events</h2>
             <p id="moderator-message" class="message"></p>
             <div id="pending-events"></div>
+
+            <h2>Recommended Tags</h2>
+            <p id="tag-message" class="message"></p>
+            <div id="pending-tags"></div>
         </section>
 
         <script>
@@ -84,6 +99,8 @@
             const pendingEvents = document.getElementById('pending-events');
             const loginMessage = document.getElementById('login-message');
             const moderatorMessage = document.getElementById('moderator-message');
+            const pendingTags = document.getElementById('pending-tags');
+            const tagMessage = document.getElementById('tag-message');
 
             async function isModerator() {
                 const { data, error } = await supabaseClient
@@ -105,6 +122,102 @@
                 loginSection.style.display = 'none';
                 moderationSection.style.display = 'block';
                 await loadPendingEvents();
+                await loadPendingTags();
+            }
+
+            async function loadPendingTags() {
+                const { data, error } = await supabaseClient
+                    .from('tag_suggestions')
+                    .select('id, name, event_id')
+                    .eq('status', 'pending')
+                    .order('created_at', { ascending: false });
+
+                if (error) {
+                    console.error(error);
+                    tagMessage.textContent = 'Unable to load recommended tags.';
+                    return;
+                }
+
+                pendingTags.replaceChildren();
+                if (data.length === 0) {
+                    pendingTags.textContent = 'No recommended tags.';
+                    return;
+                }
+
+                data.forEach(renderTagSuggestion);
+            }
+
+            function renderTagSuggestion(tagSuggestion) {
+                const card = document.createElement('article');
+                card.className = 'tag-review';
+
+                const label = document.createElement('p');
+                label.textContent = `Recommended tag: ${tagSuggestion.name}`;
+                card.append(label);
+
+                const approve = document.createElement('button');
+                approve.type = 'button';
+                approve.textContent = 'Approve';
+                approve.addEventListener('click', () =>
+                    updateTagSuggestion(tagSuggestion, 'approved')
+                );
+
+                const reject = document.createElement('button');
+                reject.type = 'button';
+                reject.textContent = 'Reject';
+                reject.addEventListener('click', () =>
+                    updateTagSuggestion(tagSuggestion, 'rejected')
+                );
+
+                card.append(approve, reject);
+                pendingTags.append(card);
+            }
+
+            async function updateTagSuggestion(tagSuggestion, status) {
+                if (status === 'approved') {
+                    const { error: catalogError } = await supabaseClient
+                        .from('tag_catalog')
+                        .insert({ name: tagSuggestion.name });
+
+                    if (catalogError && catalogError.code !== '23505') {
+                        console.error(catalogError);
+                        tagMessage.textContent = 'Unable to add this tag to the tag list.';
+                        return;
+                    }
+
+                    const { data: event, error: eventError } = await supabaseClient
+                        .from('events')
+                        .select('tags')
+                        .eq('id', tagSuggestion.event_id)
+                        .single();
+
+                    if (!eventError) {
+                        const tags = Array.isArray(event.tags) ? event.tags : [];
+                        if (!tags.includes(tagSuggestion.name)) {
+                            await supabaseClient
+                                .from('events')
+                                .update({ tags: [...tags, tagSuggestion.name] })
+                                .eq('id', tagSuggestion.event_id);
+                        }
+                    }
+                }
+
+                const { error } = await supabaseClient
+                    .from('tag_suggestions')
+                    .update({ status })
+                    .eq('id', tagSuggestion.id);
+
+                if (error) {
+                    console.error(error);
+                    tagMessage.textContent = 'Unable to update this tag recommendation.';
+                    return;
+                }
+
+                tagMessage.textContent =
+                    status === 'approved'
+                        ? 'Tag approved and added to the tag list.'
+                        : 'Tag recommendation rejected.';
+                await loadPendingTags();
             }
 
             async function loadPendingEvents() {
@@ -195,12 +308,31 @@
 
                 const username = document.getElementById('username').value.trim();
                 const password = document.getElementById('password').value;
-                const { data, error } = await supabaseClient.functions.invoke('verify-mod', {
-                    body: { username, password }
-                });
-
-                if (error) {
+                let response;
+                try {
+                    response = await fetch(
+                        'https://eeozsxodmbwaslvginfp.supabase.co/functions/v1/verify-mod',
+                        {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'apikey': 'sb_publishable_Fb0wSR9x4NLc0YurJpbCxg_9RlzY8aQ'
+                            },
+                            body: JSON.stringify({ username, password })
+                        }
+                    );
+                } catch (networkError) {
+                    console.error(networkError);
                     loginMessage.textContent = 'Unable to reach the sign-in verification service.';
+                    return;
+                }
+
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    console.error(parseError);
+                    loginMessage.textContent = 'The sign-in service returned an invalid response.';
                     return;
                 }
 

@@ -57,6 +57,45 @@
                 padding: 10px 18px;
             }
 
+            .tag-composer {
+                display: grid;
+                gap: 8px;
+            }
+
+            .tag-input-row {
+                display: flex;
+                gap: 8px;
+            }
+
+            .tag-input-row input {
+                flex: 1;
+            }
+
+            .tag-input-row button {
+                margin-top: 0;
+                white-space: nowrap;
+            }
+
+            .tag-suggestions,
+            .selected-tags {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .tag-suggestion,
+            .selected-tag {
+                border: 1px solid #bbb;
+                border-radius: 16px;
+                background: #fff;
+                cursor: pointer;
+                padding: 5px 10px;
+            }
+
+            .selected-tag.recommended {
+                background: #fff7d6;
+            }
+
             @media (max-width: 600px) {
                 .form-grid {
                     grid-template-columns: 1fr;
@@ -149,17 +188,17 @@
 
                 <div class="form-field full-width">
                     <label for="event-tags">Tags</label>
-                    <select id="event-tags" name="tags" multiple size="5">
-                        <option>Black</option>
-                        <option>Punk/Emo</option>
-                        <option>Competition</option>
-                        <option>Outdoor</option>
-                        <option>Live Music</option>
-                        <option>Food</option>
-                        <option>Pet Friendly</option>
-                        <option>Wheelchair Accessible</option>
-                    </select>
-                    <small>Hold Ctrl (Windows) or Command (Mac) to select multiple tags.</small>
+                    <div class="tag-composer">
+                        <div class="tag-input-row">
+                            <input id="event-tags" name="tags" type="text"
+                                placeholder="Type to find or recommend a tag"
+                                autocomplete="off">
+                            <button id="add-tag" type="button">Add tag</button>
+                        </div>
+                        <div id="tag-suggestions" class="tag-suggestions"></div>
+                        <div id="selected-tags" class="selected-tags"></div>
+                        <small>Choose a suggested tag, or add a new tag for moderator review.</small>
+                    </div>
                 </div>
 
                 <div class="form-field full-width">
@@ -197,6 +236,120 @@
 
     const eventForm = document.getElementById('event-form');
     const eventMarkers = L.layerGroup().addTo(map);
+    const tagInput = document.getElementById('event-tags');
+    const tagSuggestions = document.getElementById('tag-suggestions');
+    const selectedTagsContainer = document.getElementById('selected-tags');
+    const approvedTags = [];
+    const selectedApprovedTags = new Map();
+    const recommendedTags = new Set();
+
+    function normalizeTag(value) {
+        return value.trim().replace(/\s+/g, ' ');
+    }
+
+    function renderSelectedTags() {
+        selectedTagsContainer.replaceChildren();
+
+        selectedApprovedTags.forEach((tag) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'selected-tag';
+            chip.textContent = `${tag} ×`;
+            chip.addEventListener('click', () => {
+                selectedApprovedTags.delete(tag);
+                renderSelectedTags();
+            });
+            selectedTagsContainer.append(chip);
+        });
+
+        recommendedTags.forEach((tag) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'selected-tag recommended';
+            chip.textContent = `${tag} ×`;
+            chip.title = 'Pending moderator approval';
+            chip.addEventListener('click', () => {
+                recommendedTags.delete(tag);
+                renderSelectedTags();
+            });
+            selectedTagsContainer.append(chip);
+        });
+    }
+
+    function selectApprovedTag(tag) {
+        selectedApprovedTags.set(tag, tag);
+        tagInput.value = '';
+        renderSelectedTags();
+        renderTagSuggestions('');
+    }
+
+    function recommendTag(tag) {
+        const normalized = normalizeTag(tag);
+        if (!normalized) {
+            return;
+        }
+
+        const approvedMatch = approvedTags.find(
+            (approvedTag) => approvedTag.toLowerCase() === normalized.toLowerCase()
+        );
+        if (approvedMatch) {
+            selectApprovedTag(approvedMatch);
+            return;
+        }
+
+        recommendedTags.add(normalized);
+        tagInput.value = '';
+        renderSelectedTags();
+        renderTagSuggestions('');
+    }
+
+    function renderTagSuggestions(query) {
+        const normalizedQuery = query.trim().toLowerCase();
+        const matches = approvedTags
+            .filter((tag) => !selectedApprovedTags.has(tag))
+            .filter((tag) => !normalizedQuery || tag.toLowerCase().includes(normalizedQuery))
+            .slice(0, 8);
+
+        tagSuggestions.replaceChildren();
+        matches.forEach((tag) => {
+            const suggestion = document.createElement('button');
+            suggestion.type = 'button';
+            suggestion.className = 'tag-suggestion';
+            suggestion.textContent = tag;
+            suggestion.addEventListener('click', () => selectApprovedTag(tag));
+            tagSuggestions.append(suggestion);
+        });
+    }
+
+    async function loadApprovedTags() {
+        const { data, error } = await supabaseClient
+            .from('tag_catalog')
+            .select('name')
+            .order('name', { ascending: true });
+
+        if (error) {
+            console.error('Unable to load tags:', error);
+            return;
+        }
+
+        approvedTags.splice(
+            0,
+            approvedTags.length,
+            ...data.map((tag) => tag.name)
+        );
+        renderTagSuggestions(tagInput.value);
+    }
+
+    tagInput.addEventListener('input', () => renderTagSuggestions(tagInput.value));
+    tagInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ',') {
+            event.preventDefault();
+            recommendTag(tagInput.value);
+        }
+    });
+    document.getElementById('add-tag').addEventListener('click', () => {
+        recommendTag(tagInput.value);
+    });
 
     function addEventMarker(event) {
         if (event.latitude == null || event.longitude == null) {
@@ -236,10 +389,6 @@
         submitEvent.preventDefault();
 
         const formData = new FormData(eventForm);
-        const selectedTags = Array.from(
-            document.getElementById('event-tags').selectedOptions,
-            (option) => option.value
-        );
         const eventRecord = {
             name: formData.get('eventName'),
             web_address: formData.get('webAddress'),
@@ -249,16 +398,18 @@
             event_time: formData.get('time'),
             family_rating: formData.get('familyRating'),
             price_range: formData.get('priceRange'),
-            tags: selectedTags,
+            tags: Array.from(selectedApprovedTags.keys()),
             description: formData.get('description') || null,
             approved: false,
             latitude: null,
             longitude: null
         };
 
-        const { error } = await supabaseClient
-            .from('events')
-            .insert(eventRecord);
+        const { data: insertedEventId, error } = await supabaseClient
+            .rpc('submit_event', {
+                event_payload: eventRecord,
+                recommendation_names: Array.from(recommendedTags)
+            });
 
         if (error) {
             console.error('Unable to submit event:', error);
@@ -267,9 +418,13 @@
         }
 
         eventForm.reset();
+        selectedApprovedTags.clear();
+        recommendedTags.clear();
+        renderSelectedTags();
         alert('Event submitted successfully and awaits moderator approval.');
     });
 
+    loadApprovedTags();
     loadEvents();
         </script>
     </body>
