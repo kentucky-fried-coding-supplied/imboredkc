@@ -177,9 +177,12 @@
                 if (status === 'approved') {
                     const { error: catalogError } = await supabaseClient
                         .from('tag_catalog')
-                        .insert({ name: tagSuggestion.name });
+                        .upsert(
+                            { name: tagSuggestion.name },
+                            { onConflict: 'name', ignoreDuplicates: true }
+                        );
 
-                    if (catalogError && catalogError.code !== '23505') {
+                    if (catalogError) {
                         console.error(catalogError);
                         tagMessage.textContent = 'Unable to add this tag to the tag list.';
                         return;

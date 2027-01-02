@@ -20,6 +20,7 @@ alter table public.events
     add column if not exists approved boolean not null default false;
 
 grant select, insert on public.events to anon, authenticated;
+grant update on public.events to authenticated;
 
 create table if not exists public.tag_catalog (
     id uuid primary key default gen_random_uuid(),
@@ -123,7 +124,7 @@ on conflict (name) do nothing;
 grant select on public.tag_catalog to anon, authenticated;
 grant insert on public.tag_catalog to authenticated;
 grant select, insert on public.tag_suggestions to anon, authenticated;
-grant select on public.tag_suggestions to authenticated;
+grant update on public.tag_suggestions to authenticated;
 
 drop policy if exists "Approved tags are publicly readable" on public.tag_catalog;
 create policy "Approved tags are publicly readable"
