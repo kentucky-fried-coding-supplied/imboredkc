@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Event Details</title>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <style>
+            body {
+                max-width: 800px;
+                margin: 0 auto;
+                padding: 24px;
+                font-family: sans-serif;
+                line-height: 1.5;
+            }
+
+            .event-details {
+                border: 1px solid #ccc;
+                border-radius: 8px;
+                padding: 24px;
+            }
+
+            .tag-list {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 0;
+                list-style: none;
+            }
+
+            .tag-list li {
+                border: 1px solid #bbb;
+                border-radius: 16px;
+                padding: 4px 10px;
+            }
+
+            .status {
+                margin-top: 24px;
+            }
+        </style>
+    </head>
+    <body>
+        <p><a href="index.html">Back to map</a></p>
+        <main id="event-details" class="event-details">
+            <p id="status" class="status">Loading event...</p>
+        </main>
+
+        <script>
+            const supabaseClient = window.supabase.createClient(
+                'https://eeozsxodmbwaslvginfp.supabase.co',
+                'sb_publishable_Fb0wSR9x4NLc0YurJpbCxg_9RlzY8aQ'
+            );
+
+            const details = document.getElementById('event-details');
+            const status = document.getElementById('status');
+
+            function escapeHtml(value) {
+                const element = document.createElement('div');
+                element.textContent = value ?? '';
+                return element.innerHTML;
+            }
+
+            function formatDate(value) {
+                if (!value) {
+                    return '';
+                }
+
+                const date = new Date(`${value}T00:00:00`);
+                return Number.isNaN(date.getTime())
+                    ? value
+                    : date.toLocaleDateString();
+            }
+
+            function formatTime(value) {
+                if (!value) {
+                    return '';
+                }
+
+                const [hours, minutes] = value.split(':');
+                const date = new Date();
+                date.setHours(Number(hours), Number(minutes || 0), 0, 0);
+                return date.toLocaleTimeString([], {
+                    hour: 'numeric',
+                    minute: '2-digit'
+                });
+            }
+
+            function websiteLink(value) {
+                if (!value) {
+                    return '';
+                }
+
+                let url;
+                try {
+                    url = new URL(value);
+                } catch {
+                    return '';
+                }
+
+                if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+                    return '';
+                }
+
+                return `<p><strong>Website:</strong>
+                    <a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">
+                        ${escapeHtml(value)}
+                    </a>
+                </p>`;
+            }
+
+            function tagList(tags) {
+                if (!Array.isArray(tags) || tags.length === 0) {
+                    return '<p><strong>Tags:</strong> None</p>';
+                }
+
+                const items = tags
+                    .map((tag) => `<li>${escapeHtml(tag)}</li>`)
+                    .join('');
+                return `<p><strong>Tags:</strong></p><ul class="tag-list">${items}</ul>`;
+            }
+
+            async function loadEvent() {
+                const eventId = new URLSearchParams(window.location.search).get('id');
+                if (!eventId) {
+                    status.textContent = 'No event was specified.';
+                    return;
+                }
+
+                const uuidPattern =
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+                if (!uuidPattern.test(eventId)) {
+                    status.textContent = 'Event not found.';
+                    return;
+                }
+
+                const { data, error } = await supabaseClient
+                    .from('events')
+                    .select('*')
+                    .eq('id', eventId)
+                    .eq('approved', true)
+                    .single();
+
+                if (error || !data) {
+                    console.error(error);
+                    status.textContent = 'Event not found or is not currently available.';
+                    return;
+                }
+
+                document.title = data.name;
+                details.innerHTML = `
+                    <h1>${escapeHtml(data.name)}</h1>
+                    <p><strong>Location:</strong> ${escapeHtml(data.location)}</p>
+                    <p><strong>Event type:</strong> ${escapeHtml(data.event_type)}</p>
+                    <p><strong>Date:</strong> ${escapeHtml(formatDate(data.event_date))}</p>
+                    <p><strong>Time:</strong> ${escapeHtml(formatTime(data.event_time))}</p>
+                    <p><strong>Family friendliness:</strong> ${escapeHtml(data.family_rating)}</p>
+                    <p><strong>Price range:</strong> ${escapeHtml(data.price_range)}</p>
+                    ${websiteLink(data.web_address)}
+                    ${tagList(data.tags)}
+                    <p><strong>Description:</strong></p>
+                    <p>${escapeHtml(data.description || 'No description provided.')}</p>
+                `;
+            }
+
+            loadEvent();
+        </script>
+    </body>
+</html>

@@ -357,22 +357,98 @@
         }
 
         const marker = L.marker([event.latitude, event.longitude]).addTo(eventMarkers);
-        const website = event.web_address
-            ? `<br><a href="${event.web_address}" target="_blank" rel="noopener noreferrer">Event link</a>`
-            : '';
-
-        marker.bindPopup(
-            `<strong>${event.name}</strong><br>${event.location}${website}`
+        const dateTime = formatEventDateTime(
+            event.event_date,
+            event.event_time
         );
+
+        marker.bindTooltip(
+            `<strong>${escapeHtml(event.name)}</strong>
+             <br><strong>Venue:</strong> ${escapeHtml(event.location)}
+             <br><strong>Event type:</strong> ${escapeHtml(event.event_type)}
+             ${dateTime ? `<br><strong>Date &amp; time:</strong> ${escapeHtml(dateTime)}` : ''}`,
+            {
+                direction: 'top',
+                offset: [0, -18]
+            }
+        );
+        marker.on('click', () => {
+            window.location.href = `event.html?id=${encodeURIComponent(event.id)}`;
+        });
+    }
+
+    function formatEventTime(value) {
+        const [hours, minutes] = value.split(':');
+        const date = new Date();
+        date.setHours(Number(hours), Number(minutes || 0), 0, 0);
+        return date.toLocaleTimeString([], {
+            hour: 'numeric',
+            minute: '2-digit'
+        });
+    }
+
+    function formatEventDateTime(eventDate, eventTime) {
+        if (!eventDate) {
+            return eventTime ? formatEventTime(eventTime) : '';
+        }
+
+        const date = new Date(`${eventDate}T00:00:00`);
+        if (Number.isNaN(date.getTime())) {
+            return [eventDate, eventTime ? formatEventTime(eventTime) : '']
+                .filter(Boolean)
+                .join(' at ');
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const dayOffset = Math.round((date - today) / 86400000);
+        const weekday = date.toLocaleDateString([], { weekday: 'long' });
+        const shortDate = date.toLocaleDateString();
+        const time = eventTime ? formatEventTime(eventTime) : '';
+        let relativeDate;
+
+        if (dayOffset === 0) {
+            return time ? `Today, ${time}` : 'Today';
+        } else if (dayOffset === 1) {
+            return time ? `Tomorrow, ${time}` : 'Tomorrow';
+        } else if (dayOffset > 1 && dayOffset <= 7) {
+            relativeDate = `Upcoming ${weekday}`;
+        } else if (dayOffset > 7 && dayOffset <= 14) {
+            relativeDate = `Next ${weekday}`;
+        } else {
+            return [shortDate, time].filter(Boolean).join(' at ');
+        }
+
+        return `${relativeDate}, ${shortDate}${time ? ` at ${time}` : ''}`;
+    }
+
+    function escapeHtml(value) {
+        const element = document.createElement('div');
+        element.textContent = value ?? '';
+        return element.innerHTML;
     }
 
     async function loadEvents() {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const twoWeeksLater = new Date(today);
+        twoWeeksLater.setDate(twoWeeksLater.getDate() + 14);
+
+        const formatDateForQuery = (date) => {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
+
         const { data, error } = await supabaseClient
             .from('events')
             .select('*')
             .eq('approved', true)
             .not('latitude', 'is', null)
             .not('longitude', 'is', null)
+            .gte('event_date', formatDateForQuery(today))
+            .lte('event_date', formatDateForQuery(twoWeeksLater))
             .order('event_date', { ascending: true });
 
         if (error) {
